@@ -1,8 +1,11 @@
 package ssh
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"net"
 	"testing"
 
@@ -76,4 +79,64 @@ func TestConnectToTargetServerAcceptsOperatorConfiguredHost(t *testing.T) {
 		t.Fatalf("connectToTargetServer with ephemeral host key: %v", err)
 	}
 	_ = client.Close()
+}
+
+func TestResolveHostKeyCallbackPinsWhenConfigured(t *testing.T) {
+	_, hostKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(hostKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := signer.PublicKey()
+
+	_, otherKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSigner, err := ssh.NewSignerFromKey(otherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p := &SSHProxy{config: SSHProxyConfig{SessionID: "s", TargetAddr: "h:22"}}
+	cb, err := p.resolveHostKeyCallback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cb("h:22", nil, otherSigner.PublicKey()); err != nil {
+		t.Fatalf("default callback must accept operator-configured host: %v", err)
+	}
+
+	p.config.ExpectedHostKey = string(bytes.TrimSpace(ssh.MarshalAuthorizedKey(pub)))
+	cb, err = p.resolveHostKeyCallback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cb("h:22", nil, pub); err != nil {
+		t.Fatalf("pinned callback must accept the pinned key: %v", err)
+	}
+	if err := cb("h:22", nil, otherSigner.PublicKey()); err == nil {
+		t.Fatal("pinned callback must reject a different key")
+	}
+
+	sum := sha256.Sum256(pub.Marshal())
+	p.config.ExpectedHostKey = base64.StdEncoding.EncodeToString(sum[:])
+	cb, err = p.resolveHostKeyCallback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cb("h:22", nil, pub); err != nil {
+		t.Fatalf("fingerprint callback must accept the pinned key: %v", err)
+	}
+	if err := cb("h:22", nil, otherSigner.PublicKey()); err == nil {
+		t.Fatal("fingerprint callback must reject a different key")
+	}
+
+	p.config.ExpectedHostKey = "not-a-key"
+	if _, err := p.resolveHostKeyCallback(); err == nil {
+		t.Fatal("garbage ExpectedHostKey must be reported")
+	}
 }

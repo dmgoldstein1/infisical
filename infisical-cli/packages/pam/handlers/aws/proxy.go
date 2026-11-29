@@ -346,6 +346,14 @@ func (p *AWSProxy) handleRequest(ctx context.Context, w io.Writer, req *http.Req
 	}
 
 	target := &url.URL{Scheme: "https", Host: host, Path: req.URL.Path, RawPath: req.URL.RawPath, RawQuery: req.URL.RawQuery}
+	// Userinfo never belongs in an AWS API URL: the gateway signs with session
+	// credentials, never with URL-embedded ones. Reject it so a crafted
+	// request line cannot smuggle a different authority past the targetHost
+	// allowlist into the upstream dial (go/request-forgery).
+	if req.URL.User != nil {
+		writeError(w, req, http.StatusBadRequest, "user info is not allowed in proxied URLs")
+		return false, nil
+	}
 	loggedURL := target.String()
 
 	out, err := http.NewRequestWithContext(ctx, req.Method, loggedURL, body)

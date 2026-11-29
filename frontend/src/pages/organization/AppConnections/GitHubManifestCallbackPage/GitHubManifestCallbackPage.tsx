@@ -17,29 +17,47 @@ export type TStoredGitHubConnectionForm = {
   credentials?: Record<string, unknown>;
   resumeWithGitHubAppId?: string;
   returnUrl?: string;
-  // All other staged in-progress fields (name, description, gateway
-  // selection, …) pass through untouched so the connection form can resume
-  // them after the github.com round-trip wipes in-memory state.
+  method?: unknown;
+  name?: unknown;
+  description?: unknown;
+  gatewayId?: unknown;
+  gatewayPoolId?: unknown;
+  appSlug?: unknown;
+  connectionId?: unknown;
+  projectId?: unknown;
   [key: string]: unknown;
 };
 
-// Rebuild the staged form for the trip back to the connection form: the
-// return URL is consumed from memory and must never reach Web Storage at
-// rest, while every other staged field is preserved so the in-progress form
-// resumes intact. Pinned by GitHubManifestCallbackPage.test.ts.
+// Rebuild the staged form for the trip back to the connection form field by
+// field: the return URL is consumed from memory and must never reach Web
+// Storage at rest, while every other staged field the restore path reads is
+// preserved so the in-progress form resumes intact. Pinned by
+// GitHubManifestCallbackPage.test.ts.
 export const buildResumedGitHubConnectionForm = (
   connectionForm: TStoredGitHubConnectionForm,
   gitHubAppId: string
 ): TStoredGitHubConnectionForm => {
-  const { returnUrl: _droppedReturnUrl, ...resumedForm } = connectionForm;
-  return {
-    ...resumedForm,
-    credentials: {
-      ...(resumedForm.credentials ?? {}),
-      gitHubAppId
-    },
+  const resumed: TStoredGitHubConnectionForm = {
     resumeWithGitHubAppId: gitHubAppId
   };
+  if (connectionForm.method !== undefined) resumed.method = connectionForm.method;
+  if (connectionForm.name !== undefined) resumed.name = connectionForm.name;
+  if (connectionForm.description !== undefined) resumed.description = connectionForm.description;
+  if (connectionForm.gatewayId !== undefined) resumed.gatewayId = connectionForm.gatewayId;
+  if (connectionForm.gatewayPoolId !== undefined) resumed.gatewayPoolId = connectionForm.gatewayPoolId;
+  if (connectionForm.appSlug !== undefined) resumed.appSlug = connectionForm.appSlug;
+  if (connectionForm.connectionId !== undefined) resumed.connectionId = connectionForm.connectionId;
+  if (connectionForm.projectId !== undefined) resumed.projectId = connectionForm.projectId;
+  const { instanceType, host } = (connectionForm.credentials ?? {}) as {
+    instanceType?: unknown;
+    host?: unknown;
+  };
+  resumed.credentials = {
+    ...(instanceType !== undefined ? { instanceType } : {}),
+    ...(host !== undefined ? { host } : {}),
+    gitHubAppId
+  };
+  return resumed;
 };
 
 export const GitHubManifestCallbackPage = () => {

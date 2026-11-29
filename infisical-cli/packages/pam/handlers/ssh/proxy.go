@@ -2,6 +2,9 @@ package ssh
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -31,6 +34,7 @@ type SSHProxyConfig struct {
 	BlockedCommandPatterns []*regexp.Regexp  // Regex patterns for command blocking (nil = no blocking)
 	OutputMaskingPatterns  []masking.Matcher // Matchers for output masking (nil = no masking)
 	OnActivity             func()            // Called when channel data flows
+	ExpectedHostKey        string            // Optional upstream host-key pin: OpenSSH authorized-key line or base64 SHA256. Empty keeps accepting the operator-configured target.
 }
 
 // SSHProxy handles proxying SSH connections with credential injection
@@ -196,6 +200,34 @@ func (p *SSHProxy) HandleConnection(ctx context.Context, clientConn net.Conn) er
 	return nil
 }
 
+// resolveHostKeyCallback pins the upstream host key when ExpectedHostKey is
+// configured (operators have no known_hosts registry for ephemeral targets,
+// so verification stays opt-in and the default path is unchanged).
+func (p *SSHProxy) resolveHostKeyCallback() (ssh.HostKeyCallback, error) {
+	want := strings.TrimSpace(p.config.ExpectedHostKey)
+	if want == "" {
+		log.Warn().
+			Str("sessionID", p.config.SessionID).
+			Str("target", p.config.TargetAddr).
+			Msg("SSH upstream host key not verified: set ExpectedHostKey to pin it")
+		return ssh.InsecureIgnoreHostKey(), nil
+	}
+	if key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(want)); err == nil {
+		return ssh.FixedHostKey(key), nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(want)
+	if err != nil || len(raw) != sha256.Size {
+		return nil, fmt.Errorf("invalid ExpectedHostKey: want OpenSSH authorized-key line or base64 SHA256")
+	}
+	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		sum := sha256.Sum256(key.Marshal())
+		if subtle.ConstantTimeCompare(sum[:], raw) != 1 {
+			return fmt.Errorf("SSH upstream host key mismatch for %s", p.config.TargetAddr)
+		}
+		return nil
+	}, nil
+}
+
 // connectToTargetServer establishes connection to the actual SSH server with injected credentials
 func (p *SSHProxy) connectToTargetServer() (*ssh.Client, error) {
 	var authMethods []ssh.AuthMethod
@@ -245,10 +277,14 @@ func (p *SSHProxy) connectToTargetServer() (*ssh.Client, error) {
 	}
 
 	// Configure SSH client (proxy acts as client to the target server)
+	hostKeyCallback, err := p.resolveHostKeyCallback()
+	if err != nil {
+		return nil, err
+	}
 	clientConfig := &ssh.ClientConfig{
 		User:            p.config.InjectUsername,
 		Auth:            authMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // TODO: add support for passing in host key
+		HostKeyCallback: hostKeyCallback,
 		Timeout:         10 * time.Second,
 	}
 

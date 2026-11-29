@@ -135,6 +135,12 @@ func validateOracleRotateParams(params sqlRotateParams) error {
 		if strings.Contains(v, `"`) {
 			return fmt.Errorf("oracle %s cannot contain a double quote", label)
 		}
+		if strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+			return fmt.Errorf("oracle %s cannot contain control characters", label)
+		}
+	}
+	if len(params.TargetUsername) == 0 || len(params.TargetUsername) > 128 {
+		return fmt.Errorf("oracle username must be 1-128 characters")
 	}
 	return nil
 }

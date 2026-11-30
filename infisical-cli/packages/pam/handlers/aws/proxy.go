@@ -354,7 +354,7 @@ func (p *AWSProxy) handleRequest(ctx context.Context, w io.Writer, req *http.Req
 		writeError(w, req, http.StatusBadRequest, "user info is not allowed in proxied URLs")
 		return false, nil
 	}
-	loggedURL := target.String()
+	loggedURL := session.RedactLoggedURL(target.String())
 
 	out, err := http.NewRequestWithContext(ctx, req.Method, loggedURL, body)
 	if err != nil {

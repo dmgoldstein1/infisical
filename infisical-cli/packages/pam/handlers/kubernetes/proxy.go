@@ -170,7 +170,7 @@ func (p *KubernetesProxy) HandleConnection(ctx context.Context, clientConn net.C
 
 		requestId := uuid.New()
 		l.Info().
-			Str("url", req.URL.String()).
+			Str("url", session.RedactLoggedURL(req.URL.String())).
 			Str("reqId", requestId.String()).
 			Msg("Received HTTP request")
 
@@ -188,7 +188,7 @@ func (p *KubernetesProxy) HandleConnection(ctx context.Context, clientConn net.C
 			Timestamp: time.Now(),
 			RequestId: requestId.String(),
 			EventType: session.HttpEventRequest,
-			URL:       req.URL.String(),
+			URL:       session.RedactLoggedURL(req.URL.String()),
 			Method:    req.Method,
 			// Credential headers are redacted: the session log is an audit
 			// trail of what was proxied, not a vault for the credentials.

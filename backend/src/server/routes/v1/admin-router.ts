@@ -1252,7 +1252,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
     method: "POST",
     url: "/organization-management/organizations/:organizationId/memberships/:membershipId/resend-invite",
     config: {
-      rateLimit: writeLimit
+      rateLimit: { ...writeLimit }
     },
     schema: {
       operationId: "resendAdminOrganizationInvite",

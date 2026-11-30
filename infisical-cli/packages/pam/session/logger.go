@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -332,10 +333,48 @@ func (sl *EncryptedSessionLogger) maskCommand(command, line, maskedLine string) 
 
 func (sl *EncryptedSessionLogger) LogHttpEvent(event HttpEvent) error {
 	return sl.writeEvent(func() ([]byte, error) {
-		event.URL = sl.applyMaskingString(event.URL)
+		event.URL = sl.applyMaskingString(RedactLoggedURL(event.URL))
 		event.Body = sl.applyMasking(event.Body)
 		return json.Marshal(event)
 	})
+}
+
+// credentialQueryKeys are URL query parameter names whose values must never
+// reach the session log: SAS signatures, OAuth codes and tokens, API keys
+// (GCP sends its key as ?key=), and presigned AWS credential fields. Only the
+// values are replaced, so the audit trail keeps the path and parameter names.
+// Matching is case-insensitive; an unparseable URL is returned unchanged.
+var credentialQueryKeys = map[string]struct{}{
+	"sig": {}, "signature": {}, "x-amz-signature": {}, "x-amz-credential": {},
+	"x-amz-security-token": {}, "access_token": {}, "id_token": {}, "refresh_token": {},
+	"client_secret": {}, "password": {}, "passwd": {}, "pwd": {}, "secret": {},
+	"token": {}, "auth_token": {}, "api_key": {}, "apikey": {}, "key": {},
+	"session_token": {}, "auth": {}, "code": {},
+}
+
+// RedactLoggedURL replaces credential-bearing query values in a logged URL
+// with [redacted], keeping the rest of the URL intact for audit purposes.
+func RedactLoggedURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.RawQuery == "" {
+		return rawURL
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return rawURL
+	}
+	redacted := false
+	for name := range q {
+		if _, ok := credentialQueryKeys[strings.ToLower(name)]; ok {
+			q[name] = []string{"[redacted]"}
+			redacted = true
+		}
+	}
+	if !redacted {
+		return rawURL
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func (sl *EncryptedSessionLogger) Close() error {

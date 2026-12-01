@@ -245,7 +245,7 @@ describe("DigiCert domain validation before an order", () => {
     const lockAvailable = keyStore.acquireLock.getMockImplementation();
     let heldLockAttempts = 0;
     keyStore.acquireLock.mockImplementation(async (keys: string[]) => {
-      if (keys[0].endsWith("-example.com")) { // CODEQL-FIX: anchored lock-key match, same simulation
+      if (keys[0].split("-").at(-1) === "example.com") { // CODEQL-FIX: exact match on the lock-key domain segment
         heldLockAttempts += 1;
         throw new Error("lock is held");
       }
@@ -283,7 +283,7 @@ describe("DigiCert domain validation before an order", () => {
     });
     const lockAvailable = keyStore.acquireLock.getMockImplementation();
     keyStore.acquireLock.mockImplementation(async (keys: string[]) => {
-      if (keys[0].endsWith("-example.com")) throw new Error("lock is held"); // CODEQL-FIX: anchored lock-key match
+      if (keys[0].split("-").at(-1) === "example.com") throw new Error("lock is held"); // CODEQL-FIX: exact match on the lock-key domain segment
       return lockAvailable!(keys);
     });
     const zones = ["example.com", "example.org", "example.net", "example.io"].map((zoneName, index) => ({

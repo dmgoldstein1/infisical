@@ -30,3 +30,22 @@ func TestGenerateETagFromSecretsIsStable(t *testing.T) {
 		t.Fatalf("etag must change when a secret value changes, got %q", got)
 	}
 }
+
+func TestGenerateETagFromSecretsIsKeyedNotPlainHash(t *testing.T) {
+	secrets := []models.SingleEnvironmentVariable{
+		{Key: "A", Value: "1"},
+	}
+	if got := GenerateETagFromSecrets(secrets); got == legacyETagFromSecrets(secrets) {
+		t.Fatalf("etag must not be a plain content hash, got legacy value %q", got)
+	}
+	if !ETagMatchesSecrets(GenerateETagFromSecrets(secrets), secrets) {
+		t.Fatal("current etag must match its secrets")
+	}
+	if !ETagMatchesSecrets(legacyETagFromSecrets(secrets), secrets) {
+		t.Fatal("legacy etag must still match its secrets")
+	}
+	other := []models.SingleEnvironmentVariable{{Key: "A", Value: "other"}}
+	if ETagMatchesSecrets(GenerateETagFromSecrets(secrets), other) {
+		t.Fatal("etag must not match different secrets")
+	}
+}

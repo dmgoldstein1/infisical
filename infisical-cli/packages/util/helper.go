@@ -2,6 +2,7 @@ package util
 
 import (
 	"bytes"
+	"crypto/hmac"
 	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -745,7 +746,7 @@ func GenerateRandomString(length int) string {
 	return string(b)
 }
 
-func GenerateETagFromSecrets(secrets []models.SingleEnvironmentVariable) string {
+func etagContent(secrets []models.SingleEnvironmentVariable) []byte {
 	sortedSecrets := SortSecretsByKeys(secrets)
 	content := []byte{}
 
@@ -753,9 +754,38 @@ func GenerateETagFromSecrets(secrets []models.SingleEnvironmentVariable) string 
 		content = append(content, []byte(secret.Key)...)
 		content = append(content, []byte(secret.Value)...)
 	}
+	return content
+}
 
-	hash := sha256.Sum256(content)
+// Process-scoped MAC key: an ETag that leaks reveals nothing about the
+// secret values, since the key never leaves the process.
+var (
+	etagMACKeyOnce sync.Once
+	etagMACKey     [32]byte
+)
+
+func etagMACKeyBytes() []byte {
+	etagMACKeyOnce.Do(func() {
+		if _, err := cryptorand.Read(etagMACKey[:]); err != nil {
+			panic("util: no randomness for ETag MAC key")
+		}
+	})
+	return etagMACKey[:]
+}
+
+func legacyETagFromSecrets(secrets []models.SingleEnvironmentVariable) string {
+	hash := sha256.Sum256(etagContent(secrets))
 	return fmt.Sprintf(`"%s"`, hex.EncodeToString(hash[:]))
+}
+
+func GenerateETagFromSecrets(secrets []models.SingleEnvironmentVariable) string {
+	mac := hmac.New(sha256.New, etagMACKeyBytes())
+	mac.Write(etagContent(secrets))
+	return fmt.Sprintf(`"v2-%s"`, base64.RawURLEncoding.EncodeToString(mac.Sum(nil)))
+}
+
+func ETagMatchesSecrets(etag string, secrets []models.SingleEnvironmentVariable) bool {
+	return etag == GenerateETagFromSecrets(secrets) || etag == legacyETagFromSecrets(secrets)
 }
 
 func IsDevelopmentMode() bool {

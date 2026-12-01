@@ -324,7 +324,7 @@ func (p *AzureProxy) forward(writer io.Writer, req *http.Request, client *http.C
 			Timestamp: time.Now(),
 			RequestId: requestId.String(),
 			EventType: session.HttpEventRequest,
-			URL:       req.URL.String(),
+			URL:       session.RedactLoggedURL(req.URL.String()),
 			Method:    req.Method,
 			Headers:   loggedHeaders(req.Header),
 			Body:      loggedReqBody,

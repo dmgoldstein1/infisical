@@ -268,7 +268,7 @@ func (p *GCPProxy) handleRequest(_ context.Context, writer io.Writer, req *http.
 	l.Info().
 		Str("method", req.Method).
 		Str("host", req.Host).
-		Str("url", req.URL.String()).
+		Str("url", session.RedactLoggedURL(req.URL.String())).
 		Str("reqId", requestId.String()).
 		Msg("Received HTTP request")
 
@@ -295,7 +295,7 @@ func (p *GCPProxy) handleRequest(_ context.Context, writer io.Writer, req *http.
 		Timestamp: time.Now(),
 		RequestId: requestId.String(),
 		EventType: session.HttpEventRequest,
-		URL:       req.URL.String(),
+		URL:       session.RedactLoggedURL(req.URL.String()),
 		Method:    req.Method,
 		Headers:   loggedHeaders(req.Header),
 		Body:      loggedReqBody,

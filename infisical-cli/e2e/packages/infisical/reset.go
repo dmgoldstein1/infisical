@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/docker/go-connections/nat"
 	"github.com/infisical/cli/e2e-tests/packages/client"
 	"github.com/testcontainers/testcontainers-go/modules/compose"
 )
@@ -21,7 +20,7 @@ func (p *composePortProvider) GetServicePort(ctx context.Context, serviceName st
 	if err != nil {
 		return "", fmt.Errorf("failed to get %s c: %w", serviceName, err)
 	}
-	port, err := c.MappedPort(ctx, nat.Port(internalPort))
+	port, err := c.MappedPort(ctx, internalPort)
 	if err != nil {
 		return "", fmt.Errorf("failed to get %s port %s: %w", serviceName, internalPort, err)
 	}

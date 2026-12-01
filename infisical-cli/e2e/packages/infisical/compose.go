@@ -14,11 +14,9 @@ import (
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
-	"github.com/docker/compose/v2/pkg/api"
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/api/types/network"
+	"github.com/docker/compose/v5/pkg/api"
+	"github.com/moby/moby/api/types/container"
+	dockerclient "github.com/moby/moby/client"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/compose"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -44,16 +42,16 @@ func (s *Stack) tryReuseExistingContainers(ctx context.Context, uniqueName strin
 	if err != nil {
 		return false, err
 	}
-	containers, err := dockerClient.ContainerList(ctx, container.ListOptions{
+	containers, err := dockerClient.ContainerList(ctx, dockerclient.ContainerListOptions{
 		All: true,
-		Filters: filters.NewArgs(
-			filters.Arg("label", fmt.Sprintf("%s=%s", api.ProjectLabel, uniqueName)),
+		Filters: make(dockerclient.Filters).Add(
+			"label", fmt.Sprintf("%s=%s", api.ProjectLabel, uniqueName),
 		),
 	})
 	if err != nil {
 		return false, err
 	}
-	if len(containers) == 0 {
+	if len(containers.Items) == 0 {
 		slog.Info("No containers found, skip reusing containers", "name", uniqueName)
 		return false, nil
 	}
@@ -67,7 +65,7 @@ func (s *Stack) tryReuseExistingContainers(ctx context.Context, uniqueName strin
 	for _, service := range services {
 		missingServices[service] = 1
 	}
-	for _, c := range containers {
+	for _, c := range containers.Items {
 		if c.State == container.StateRunning {
 			serviceName, ok := c.Labels[api.ServiceLabel]
 			if !ok {
@@ -82,26 +80,28 @@ func (s *Stack) tryReuseExistingContainers(ctx context.Context, uniqueName strin
 	if len(missingServices) > 0 {
 		slog.Info("Missing containers found, removing stale containers before fresh creation", "count", len(missingServices), "name", uniqueName)
 		// Remove all stale containers to avoid name conflicts when creating fresh ones
-		for _, ctr := range containers {
+		for _, ctr := range containers.Items {
 			slog.Info("Removing stale container", "id", ctr.ID[:12], "names", ctr.Names, "state", ctr.State)
 			timeout := 10
-			if err := dockerClient.ContainerStop(ctx, ctr.ID, container.StopOptions{Timeout: &timeout}); err != nil {
+			if _, err := dockerClient.ContainerStop(ctx, ctr.ID, dockerclient.ContainerStopOptions{Timeout: &timeout}); err != nil {
 				slog.Warn("Failed to stop stale container", "id", ctr.ID[:12], "error", err)
 			}
-			if err := dockerClient.ContainerRemove(ctx, ctr.ID, container.RemoveOptions{Force: true, RemoveVolumes: true}); err != nil {
+			if _, err := dockerClient.ContainerRemove(ctx, ctr.ID, dockerclient.ContainerRemoveOptions{Force: true, RemoveVolumes: true}); err != nil {
 				slog.Warn("Failed to remove stale container", "id", ctr.ID[:12], "error", err)
 			}
 		}
 		// Also remove the network to avoid conflicts
-		networks, err := dockerClient.NetworkList(ctx, network.ListOptions{
-			Filters: filters.NewArgs(
-				filters.Arg("label", fmt.Sprintf("%s=%s", api.ProjectLabel, uniqueName)),
+		networks, err := dockerClient.NetworkList(ctx, dockerclient.NetworkListOptions{
+			Filters: make(dockerclient.Filters).Add(
+				"label", fmt.Sprintf("%s=%s", api.ProjectLabel, uniqueName),
 			),
 		})
 		if err == nil {
-			for _, n := range networks {
+			for _, n := range networks.Items {
 				slog.Info("Removing stale network", "name", n.Name)
-				_ = dockerClient.NetworkRemove(ctx, n.ID)
+				if _, err := dockerClient.NetworkRemove(ctx, n.ID, dockerclient.NetworkRemoveOptions{}); err != nil {
+					slog.Warn("Failed to remove network", "name", n.Name, "error", err)
+				}
 			}
 		}
 		return false, nil
@@ -422,10 +422,10 @@ func (c *RunningCompose) Down(ctx context.Context, opts ...compose.StackDownOpti
 func (c *RunningCompose) DownWithForce(ctx context.Context, removeVolumes bool) error {
 	slog.Info("Force tearing down compose stack", "name", c.name, "removeVolumes", removeVolumes)
 
-	containers, err := c.client.ContainerList(ctx, container.ListOptions{
+	containers, err := c.client.ContainerList(ctx, dockerclient.ContainerListOptions{
 		All: true,
-		Filters: filters.NewArgs(
-			filters.Arg("label", fmt.Sprintf("%s=%s", api.ProjectLabel, c.name)),
+		Filters: make(dockerclient.Filters).Add(
+			"label", fmt.Sprintf("%s=%s", api.ProjectLabel, c.name),
 		),
 	})
 	if err != nil {
@@ -433,43 +433,43 @@ func (c *RunningCompose) DownWithForce(ctx context.Context, removeVolumes bool) 
 	}
 
 	imageIDs := make(map[string]struct{})
-	for _, ctr := range containers {
+	for _, ctr := range containers.Items {
 		if ctr.ImageID != "" {
 			imageIDs[ctr.ImageID] = struct{}{}
 		}
 	}
 
 	// Stop and remove all containers
-	for _, ctr := range containers {
+	for _, ctr := range containers.Items {
 		slog.Info("Stopping and removing container", "id", ctr.ID[:12], "name", ctr.Names)
 		timeout := 10
-		if err := c.client.ContainerStop(ctx, ctr.ID, container.StopOptions{Timeout: &timeout}); err != nil {
+		if _, err := c.client.ContainerStop(ctx, ctr.ID, dockerclient.ContainerStopOptions{Timeout: &timeout}); err != nil {
 			slog.Warn("Failed to stop container", "id", ctr.ID[:12], "error", err)
 		}
-		if err := c.client.ContainerRemove(ctx, ctr.ID, container.RemoveOptions{Force: true, RemoveVolumes: removeVolumes}); err != nil {
+		if _, err := c.client.ContainerRemove(ctx, ctr.ID, dockerclient.ContainerRemoveOptions{Force: true, RemoveVolumes: removeVolumes}); err != nil {
 			slog.Warn("Failed to remove container", "id", ctr.ID[:12], "error", err)
 		}
 	}
 
 	for imgID := range imageIDs {
 		slog.Info("Removing stale image", "id", imgID[:12])
-		if _, err := c.client.ImageRemove(ctx, imgID, image.RemoveOptions{Force: true}); err != nil {
+		if _, err := c.client.ImageRemove(ctx, imgID, dockerclient.ImageRemoveOptions{Force: true}); err != nil {
 			slog.Warn("Failed to remove image (may be shared)", "id", imgID[:12], "error", err)
 		}
 	}
 
 	// Remove the network
-	networks, err := c.client.NetworkList(ctx, network.ListOptions{
-		Filters: filters.NewArgs(
-			filters.Arg("label", fmt.Sprintf("%s=%s", api.ProjectLabel, c.name)),
+	networks, err := c.client.NetworkList(ctx, dockerclient.NetworkListOptions{
+		Filters: make(dockerclient.Filters).Add(
+			"label", fmt.Sprintf("%s=%s", api.ProjectLabel, c.name),
 		),
 	})
 	if err != nil {
 		slog.Warn("Failed to list networks", "error", err)
 	} else {
-		for _, network := range networks {
+		for _, network := range networks.Items {
 			slog.Info("Removing network", "name", network.Name)
-			if err := c.client.NetworkRemove(ctx, network.ID); err != nil {
+			if _, err := c.client.NetworkRemove(ctx, network.ID, dockerclient.NetworkRemoveOptions{}); err != nil {
 				slog.Warn("Failed to remove network", "name", network.Name, "error", err)
 			}
 		}
@@ -490,18 +490,17 @@ func removeStaleImages(ctx context.Context, projectName string) error {
 		return err
 	}
 
-	images, err := dockerClient.ImageList(ctx, image.ListOptions{
-		Filters: filters.NewArgs(
-			filters.Arg("reference", fmt.Sprintf("%s-*", projectName)),
-		),
+	images, err := dockerClient.ImageList(ctx, dockerclient.ImageListOptions{
+		Filters: make(dockerclient.Filters).Add(
+			"reference", fmt.Sprintf("%s-*", projectName)),
 	})
 	if err != nil {
 		return fmt.Errorf("image list: %w", err)
 	}
 
-	for _, img := range images {
+	for _, img := range images.Items {
 		slog.Info("Removing stale compose image", "id", img.ID[:19], "tags", img.RepoTags)
-		if _, err := dockerClient.ImageRemove(ctx, img.ID, image.RemoveOptions{Force: true}); err != nil {
+		if _, err := dockerClient.ImageRemove(ctx, img.ID, dockerclient.ImageRemoveOptions{Force: true}); err != nil {
 			slog.Warn("Failed to remove image", "id", img.ID[:19], "error", err)
 		}
 	}
@@ -536,22 +535,23 @@ func (c *RunningCompose) ServiceContainer(ctx context.Context, svcName string) (
 		return ctr, nil
 	}
 
-	containers, err := c.client.ContainerList(ctx, container.ListOptions{
+	containers, err := c.client.ContainerList(ctx, dockerclient.ContainerListOptions{
 		All: true,
-		Filters: filters.NewArgs(
-			filters.Arg("label", fmt.Sprintf("%s=%s", api.ProjectLabel, c.name)),
-			filters.Arg("label", fmt.Sprintf("%s=%s", api.ServiceLabel, svcName)),
+		Filters: make(dockerclient.Filters).Add(
+			"label", fmt.Sprintf("%s=%s", api.ProjectLabel, c.name),
+		).Add(
+			"label", fmt.Sprintf("%s=%s", api.ServiceLabel, svcName),
 		),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("container list: %w", err)
 	}
 
-	if len(containers) == 0 {
+	if len(containers.Items) == 0 {
 		return nil, fmt.Errorf("no container found for service name %s", svcName)
 	}
 
-	ctr, err := c.provider.ContainerFromType(ctx, containers[0])
+	ctr, err := c.provider.ContainerFromType(ctx, containers.Items[0])
 	if err != nil {
 		return nil, fmt.Errorf("container from type: %w", err)
 	}

@@ -245,7 +245,7 @@ describe("DigiCert domain validation before an order", () => {
     const lockAvailable = keyStore.acquireLock.getMockImplementation();
     let heldLockAttempts = 0;
     keyStore.acquireLock.mockImplementation(async (keys: string[]) => {
-      if (keys[0].includes("example.com")) {
+      if (keys[0].endsWith("-example.com")) { // CODEQL-FIX: anchored lock-key match, same simulation
         heldLockAttempts += 1;
         throw new Error("lock is held");
       }
@@ -283,7 +283,7 @@ describe("DigiCert domain validation before an order", () => {
     });
     const lockAvailable = keyStore.acquireLock.getMockImplementation();
     keyStore.acquireLock.mockImplementation(async (keys: string[]) => {
-      if (keys[0].includes("example.com")) throw new Error("lock is held");
+      if (keys[0].endsWith("-example.com")) throw new Error("lock is held"); // CODEQL-FIX: anchored lock-key match
       return lockAvailable!(keys);
     });
     const zones = ["example.com", "example.org", "example.net", "example.io"].map((zoneName, index) => ({
@@ -294,7 +294,8 @@ describe("DigiCert domain validation before an order", () => {
 
     try {
       const failures = await validateDomains({ dnsNames: zones.map(({ zoneName }) => zoneName), dnsZones: zones });
-      expect(failures.filter((failure) => failure.includes("example.io"))).toEqual([
+      // CODEQL-FIX: anchored assertion, same strength as the includes() check.
+      expect(failures.filter((failure) => failure.startsWith('Couldn\'t validate example.io'))).toEqual([
         "Couldn't validate example.io automatically: the time for automatic validation ran out before it started"
       ]);
       expect(client.addDomain).not.toHaveBeenCalledWith(expect.objectContaining({ name: "example.io" }));

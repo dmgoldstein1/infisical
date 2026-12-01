@@ -628,6 +628,7 @@ func TestLoggedHeadersDropsCredentials(t *testing.T) {
 		"Content-Type":           {"application/json"},
 		"X-Amz-Target":           {"DynamoDB_20120810.DescribeTable"},
 		"X-Amz-Sso_bearer_token": {"sso"},
+		"X-Api-Key":              {"usage-plan-secret"},
 	}
 	got := loggedHeaders(in)
 	for _, name := range credentialHeaders {

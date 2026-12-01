@@ -1,3 +1,4 @@
+import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { TDigiCertApiClient } from "./digicert-api-client";
 import { DigiCertDomainValidationStatus, DigiCertDomainValidationType } from "./digicert-certificate-authority-enums";
@@ -245,7 +246,7 @@ describe("DigiCert domain validation before an order", () => {
     const lockAvailable = keyStore.acquireLock.getMockImplementation();
     let heldLockAttempts = 0;
     keyStore.acquireLock.mockImplementation(async (keys: string[]) => {
-      if (keys[0].split("-").at(-1) === "example.com") { // CODEQL-FIX: exact match on the lock-key domain segment
+      if (keys[0] === KeyStorePrefixes.DigiCertDomainValidationLock(ORGANIZATION_ID, "example.com")) {
         heldLockAttempts += 1;
         throw new Error("lock is held");
       }
@@ -283,7 +284,8 @@ describe("DigiCert domain validation before an order", () => {
     });
     const lockAvailable = keyStore.acquireLock.getMockImplementation();
     keyStore.acquireLock.mockImplementation(async (keys: string[]) => {
-      if (keys[0].split("-").at(-1) === "example.com") throw new Error("lock is held"); // CODEQL-FIX: exact match on the lock-key domain segment
+      if (keys[0] === KeyStorePrefixes.DigiCertDomainValidationLock(ORGANIZATION_ID, "example.com"))
+        throw new Error("lock is held");
       return lockAvailable!(keys);
     });
     const zones = ["example.com", "example.org", "example.net", "example.io"].map((zoneName, index) => ({
@@ -294,8 +296,13 @@ describe("DigiCert domain validation before an order", () => {
 
     try {
       const failures = await validateDomains({ dnsNames: zones.map(({ zoneName }) => zoneName), dnsZones: zones });
-      // CODEQL-FIX: anchored assertion, same strength as the includes() check.
-      expect(failures.filter((failure) => failure.startsWith('Couldn\'t validate example.io'))).toEqual([
+      expect(
+        failures.filter(
+          (failure) =>
+            failure ===
+            "Couldn't validate example.io automatically: the time for automatic validation ran out before it started"
+        )
+      ).toEqual([
         "Couldn't validate example.io automatically: the time for automatic validation ran out before it started"
       ]);
       expect(client.addDomain).not.toHaveBeenCalledWith(expect.objectContaining({ name: "example.io" }));

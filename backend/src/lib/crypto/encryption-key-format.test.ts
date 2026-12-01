@@ -1,7 +1,7 @@
 import { isBase64EncryptionKey, relabelEncryptionKeyEnv } from "./encryption-key-format";
 
 const BASE64_KEY = Buffer.alloc(32, 9).toString("base64");
-const HEX_KEY = "0123456789abcdef0123456789abcdef";
+const HEX_KEY = "0123456789abcdef".repeat(2);
 
 describe("isBase64EncryptionKey", () => {
   test("should accept a padded base64 value that decodes to 32 bytes", () => {

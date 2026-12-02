@@ -312,6 +312,11 @@ func (ps *proxyServer) refuseNativeService(w http.ResponseWriter, sessionToken s
 func nativeTLSConfig(target nativeTarget) (*tls.Config, error) {
 	cfg := &tls.Config{ServerName: target.host}
 	if !target.tlsEnabled || !target.tlsVerify {
+		// Explicit per-service opt-out (tlsVerify:false in the service's own
+		// config, e.g. a dev target with a self-signed cert): the session log
+		// records the downgrade so an unexpected skip is auditable.
+		// (go/disabled-certificate-check)
+		log.Warn().Str("service", target.host).Bool("tlsEnabled", target.tlsEnabled).Bool("tlsVerify", target.tlsVerify).Msg("TLS verification disabled by service config; certificate will not be verified")
 		cfg.InsecureSkipVerify = true
 		return cfg, nil
 	}

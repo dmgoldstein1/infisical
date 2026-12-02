@@ -2,6 +2,7 @@ package util
 
 import (
 	"bytes"
+	"crypto/hmac"
 	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -754,8 +755,22 @@ func GenerateETagFromSecrets(secrets []models.SingleEnvironmentVariable) string 
 		content = append(content, []byte(secret.Value)...)
 	}
 
-	hash := sha256.Sum256(content)
-	return fmt.Sprintf(`"%s"`, hex.EncodeToString(hash[:]))
+	mac := hmac.New(sha256.New, etagMACKey())
+	mac.Write(content)
+	return fmt.Sprintf(`"%s"`, hex.EncodeToString(mac.Sum(nil)))
+}
+
+var etagKeyOnce sync.Once
+var etagKey []byte
+
+func etagMACKey() []byte {
+	etagKeyOnce.Do(func() {
+		etagKey = make([]byte, 32)
+		if _, err := cryptorand.Read(etagKey); err != nil {
+			panic("util: no randomness for etag key")
+		}
+	})
+	return etagKey
 }
 
 func IsDevelopmentMode() bool {

@@ -21,7 +21,9 @@ const { postMessage, update, clientOptions } = vi.hoisted(() => ({
 
 vi.mock("@slack/web-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@slack/web-api")>()),
-  WebClient: vi.fn().mockImplementation((_token: string, options: unknown) => {
+  // function (not arrow): production code constructs the client with `new`,
+  // and only a constructable mock survives it.
+  WebClient: vi.fn().mockImplementation(function (_token: string, options: unknown) {
     clientOptions.push(options);
     return { chat: { postMessage, update } };
   })

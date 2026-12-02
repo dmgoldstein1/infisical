@@ -540,10 +540,12 @@ describe("CertificateEstV3Service", () => {
 
     it("records a renew failure when the CSR subject doesn't match the client certificate", async () => {
       const { Pkcs10CertificateRequest } = await import("@peculiar/x509");
-      (Pkcs10CertificateRequest as any).mockImplementation(() => ({
-        subject: "CN=different.example.com",
-        extensions: []
-      }));
+      (Pkcs10CertificateRequest as any).mockImplementation(function Pkcs10CertificateRequestMock() {
+        return {
+          subject: "CN=different.example.com",
+          extensions: []
+        };
+      });
       mockCertificateDAL.find.mockResolvedValue([
         { id: "cert-old", status: CertStatus.ACTIVE, profileId: "profile-123", applicationId: null }
       ]);

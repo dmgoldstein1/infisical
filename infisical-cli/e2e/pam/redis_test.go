@@ -203,14 +203,14 @@ func TestPAM_Redis(t *testing.T) {
 		require.NoError(t, err)
 
 		// Verify Redis is accessible directly.
-		rdb := redis.NewClient(&redis.Options{Addr: fmt.Sprintf("%s:%d", redisHost, redisPort.Int())})
+		rdb := redis.NewClient(&redis.Options{Addr: fmt.Sprintf("%s:%d", redisHost, int(redisPort.Num()))})
 		pong, err := rdb.Ping(ctx).Result()
 		require.NoError(t, err)
 		require.Equal(t, "PONG", pong)
 		rdb.Close()
 
 		accountName := "redis-noauth-account"
-		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, redisPort.Int(), nil, defaultUser, nil)
+		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, int(redisPort.Num()), nil, defaultUser, nil)
 
 		proxyPort, pamCmd := startRedisProxy(t, ctx, infra, folderName, accountName)
 		verifyRedisThroughProxy(t, ctx, infra, pamCmd, fmt.Sprintf("localhost:%d", proxyPort), "e2e-noauth-key", "e2e-noauth-value")
@@ -238,7 +238,7 @@ user %s on >%s ~* +@all -@dangerous
 
 		// Verify Redis is accessible with ACL credentials directly.
 		rdb := redis.NewClient(&redis.Options{
-			Addr:     fmt.Sprintf("%s:%d", redisHost, redisPort.Int()),
+			Addr:     fmt.Sprintf("%s:%d", redisHost, int(redisPort.Num())),
 			Username: aclUser,
 			Password: aclPass,
 		})
@@ -250,7 +250,7 @@ user %s on >%s ~* +@all -@dangerous
 		accountName := "redis-acl-account"
 		username := aclUser
 		password := aclPass
-		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, redisPort.Int(), nil, username, &password)
+		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, int(redisPort.Num()), nil, username, &password)
 
 		proxyPort, pamCmd := startRedisProxy(t, ctx, infra, folderName, accountName)
 		proxyAddr := fmt.Sprintf("localhost:%d", proxyPort)
@@ -312,7 +312,7 @@ user %s on >%s ~* +@all -@dangerous
 
 		// Verify Redis is accessible directly with TLS + ACL.
 		rdb := redis.NewClient(&redis.Options{
-			Addr:      fmt.Sprintf("%s:%d", redisHost, redisPort.Int()),
+			Addr:      fmt.Sprintf("%s:%d", redisHost, int(redisPort.Num())),
 			Username:  aclUser,
 			Password:  aclPass,
 			TLSConfig: &tls.Config{InsecureSkipVerify: true},
@@ -325,7 +325,7 @@ user %s on >%s ~* +@all -@dangerous
 		accountName := "redis-ssl-account"
 		username := aclUser
 		password := aclPass
-		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, redisPort.Int(), &caPEM, username, &password)
+		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, int(redisPort.Num()), &caPEM, username, &password)
 
 		proxyPort, pamCmd := startRedisProxy(t, ctx, infra, folderName, accountName)
 		verifyRedisThroughProxy(t, ctx, infra, pamCmd, fmt.Sprintf("localhost:%d", proxyPort), "e2e-ssl-key", "e2e-ssl-value")
@@ -340,7 +340,7 @@ user %s on >%s ~* +@all -@dangerous
 		require.NoError(t, err)
 
 		accountName := "redis-concurrent-account"
-		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, redisPort.Int(), nil, defaultUser, nil)
+		createRedisPamAccount(t, ctx, infra, folderId, templateId, accountName, redisHost, int(redisPort.Num()), nil, defaultUser, nil)
 
 		proxyPort, _ := startRedisProxy(t, ctx, infra, folderName, accountName)
 		proxyAddr := fmt.Sprintf("localhost:%d", proxyPort)

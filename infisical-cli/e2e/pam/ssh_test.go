@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/api/types/container"
 	"github.com/infisical/cli/e2e-tests/packages/client"
 	helpers "github.com/infisical/cli/e2e-tests/util"
 	openapitypes "github.com/oapi-codegen/runtime/types"
@@ -58,7 +58,7 @@ func startSSHContainer(t *testing.T, ctx context.Context, env map[string]string)
 	require.NoError(t, err)
 	port, err := ctr.MappedPort(ctx, "22")
 	require.NoError(t, err)
-	return ctr, host, port.Int()
+	return ctr, host, int(port.Num())
 }
 
 // runSSHSessionAndVerify starts the SSH proxy (`pam access <folder>/<account>`), connects an SSH

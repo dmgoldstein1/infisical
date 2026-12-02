@@ -317,7 +317,7 @@ func TestGateway_RelayGatewayConnectivity(t *testing.T) {
 			"name":       "redis-account",
 			"connectionDetails": map[string]interface{}{
 				"host":                  redisHost,
-				"port":                  redisPort.Int(),
+				"port":                  int(redisPort.Num()),
 				"sslEnabled":            false,
 				"sslRejectUnauthorized": false,
 			},

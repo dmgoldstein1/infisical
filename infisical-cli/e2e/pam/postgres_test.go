@@ -60,7 +60,7 @@ func startPostgresTarget(t *testing.T, ctx context.Context) (string, int) {
 	require.NoError(t, err)
 	pgPort, err := pgContainer.MappedPort(ctx, "5432")
 	require.NoError(t, err)
-	return pgHost, pgPort.Int()
+	return pgHost, int(pgPort.Num())
 }
 
 func createPostgresPamAccount(t *testing.T, ctx context.Context, infra *PAMTestInfra, prefix, pgHost string, pgPort int) (folderName, accountName string) {

@@ -259,7 +259,9 @@ var oracleUpstreamCiphers = []uint16{
 	tls.TLS_RSA_WITH_AES_256_CBC_SHA,
 }
 
-// TLS 1.0–1.2 only: Oracle TCPS has no TLS-1.3 restart mechanism; RDS negotiates down to 1.0.
+// Oracle TCPS has no TLS-1.3 restart mechanism, so the ceiling stays at 1.2;
+// the floor stays at 1.0 for Oracle 19c/RDS targets that negotiate down
+// (pinned by TestBuildTLSConfigKeepsLegacyOracleRange).
 func BuildTLSConfig(base *tls.Config, host string) *tls.Config {
 	cfg := base.Clone()
 	if cfg.ServerName == "" {

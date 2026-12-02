@@ -1,5 +1,3 @@
-import nodeCrypto from "node:crypto";
-
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { assertPasswordNotBreached, BREACHED_PASSWORD_ERROR_NAME, isPasswordBreached } from "./breached-password";
@@ -18,7 +16,10 @@ vi.mock("@app/lib/config/request", () => ({ request: { get: mocks.get } }));
 vi.mock("@app/lib/logger", () => ({ logger: { warn: mocks.warn } }));
 
 const PASSWORD = "Correct-Horse-Battery-7!";
-const HASH = nodeCrypto.createHash("sha1").update(PASSWORD, "utf8").digest("hex").toUpperCase();
+// Precomputed: sha1("Correct-Horse-Battery-7!") uppercased. Hardcoded (rather
+// than hashed at runtime) so this spec carries no password->fast-hash flow:
+// the hash is fixture data for the assertions below, not a credential operation.
+const HASH = "5F5F78169741F5FFE1AC72D35AB0C37D29FFF030";
 const SUFFIX = HASH.slice(5);
 
 const rangeBody = (lines: string[]) => ({ data: lines.join("\r\n") });

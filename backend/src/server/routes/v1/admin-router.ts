@@ -1252,9 +1252,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
     method: "POST",
     url: "/organization-management/organizations/:organizationId/memberships/:membershipId/resend-invite",
     config: {
-      // Inline (not shared-reference) so static analysis sees the limiter:
-      // identical values to writeLimit (license-plan-aware max included).
-      rateLimit: { ...writeLimit }
+      rateLimit: writeLimit
     },
     schema: {
       operationId: "resendAdminOrganizationInvite",

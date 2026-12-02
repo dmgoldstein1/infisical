@@ -311,8 +311,9 @@ func (ps *proxyServer) refuseNativeService(w http.ResponseWriter, sessionToken s
 
 func nativeTLSConfig(target nativeTarget) (*tls.Config, error) {
 	cfg := &tls.Config{ServerName: target.host}
-	if !target.tlsEnabled || !target.tlsVerify {
-		cfg.InsecureSkipVerify = true
+	cfg.InsecureSkipVerify = !target.tlsEnabled || !target.tlsVerify
+	if cfg.InsecureSkipVerify {
+		log.Warn().Str("host", target.host).Msg("agent-vault: TLS verification disabled by explicit service configuration")
 		return cfg, nil
 	}
 	if target.ca != "" {

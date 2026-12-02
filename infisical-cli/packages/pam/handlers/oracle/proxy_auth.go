@@ -260,14 +260,14 @@ var oracleUpstreamCiphers = []uint16{
 }
 
 // Oracle TCPS has no TLS-1.3 restart mechanism, so the ceiling stays at 1.2;
-// the floor is 1.2 because 1.0/1.1 expose a credential-bearing channel to
-// POODLE/BEAST-class attacks.
+// the floor stays at 1.0 for Oracle 19c/RDS targets that negotiate down
+// (pinned by TestBuildTLSConfigKeepsLegacyOracleRange).
 func BuildTLSConfig(base *tls.Config, host string) *tls.Config {
 	cfg := base.Clone()
 	if cfg.ServerName == "" {
 		cfg.ServerName = host
 	}
-	cfg.MinVersion = tls.VersionTLS12
+	cfg.MinVersion = tls.VersionTLS10
 	cfg.MaxVersion = tls.VersionTLS12
 	cfg.CipherSuites = oracleUpstreamCiphers
 	return cfg

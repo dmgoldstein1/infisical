@@ -29,21 +29,16 @@ const {
 }));
 
 vi.mock("@aws-sdk/client-route-53", () => {
-  // functions (not arrows): production code constructs commands with `new`,
-  // and only constructable mocks survive it.
-  function commandMock(this: unknown, input: unknown) {
+  function command(this: unknown, input: unknown) {
     return { input };
   }
-  // function (not arrow): production code constructs the client with `new`,
-  // and only a constructable mock survives it.
-  function route53ClientMock(this: unknown) {
-    return { send: route53Send };
-  }
   return {
-    Route53Client: vi.fn(route53ClientMock),
-    ChangeResourceRecordSetsCommand: vi.fn(commandMock),
-    GetHostedZoneCommand: vi.fn(commandMock),
-    ListResourceRecordSetsCommand: vi.fn(commandMock)
+    Route53Client: vi.fn(function Route53ClientMock(this: unknown) {
+      return { send: route53Send };
+    }),
+    ChangeResourceRecordSetsCommand: vi.fn(command),
+    GetHostedZoneCommand: vi.fn(command),
+    ListResourceRecordSetsCommand: vi.fn(command)
   };
 });
 vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({

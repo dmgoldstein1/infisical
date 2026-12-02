@@ -11,10 +11,14 @@ import {
   type ResourceMetrics
 } from "@opentelemetry/sdk-metrics";
 
-// The negative half of the HttpInstrumentation regression test. Its counterpart,
+// The no-opt-in half of the HttpInstrumentation regression test. Its counterpart,
 // http-instrumentation.test.ts, asserts the production configuration is bounded; this one asserts the
-// same traffic is UNBOUNDED without the semconv opt-in, so that a change which quietly stops applying
-// the opt-in fails here instead of leaving a green suite that proves nothing.
+// same traffic is bounded WITHOUT the semconv opt-in, so that an instrumentation upgrade which
+// reintroduces unbounded labels (or old metric names) fails here.
+//
+// Since @opentelemetry/instrumentation-http 0.222 the old semconv emission path is gone upstream:
+// even with no opt-in the instrumentation emits only the stable metric with bounded labels. This file
+// pins that: no old metric name, no client-controlled Host label, one series for three Host headers.
 //
 // It lives in its own file because the instrumentation reads OTEL_SEMCONV_STABILITY_OPT_IN in its
 // constructor and patches node:http on require, neither of which unregistering reliably undoes. Vitest
@@ -73,23 +77,22 @@ describe("HttpInstrumentation without the semconv opt-in", () => {
     });
   });
 
-  test("falls back to the old metric name", () => {
+  test("emits only the stable metric name, never the old one", () => {
     const names = snapshot.scopeMetrics.flatMap((scope) => scope.metrics).map((m) => m.descriptor.name);
-    expect(names).toContain("http.server.duration");
-    expect(names).not.toContain("http.server.request.duration");
+    expect(names).toContain("http.server.request.duration");
+    expect(names).not.toContain("http.server.duration");
   });
 
-  test("labels the metric with the client-controlled Host header, one series per value", () => {
+  test("never labels the metric with the client-controlled Host header", () => {
     const duration = snapshot.scopeMetrics
       .flatMap((scope) => scope.metrics)
-      .find((m) => m.descriptor.name === "http.server.duration");
+      .find((m) => m.descriptor.name === "http.server.request.duration");
 
     const keys = new Set(duration?.dataPoints.flatMap((point) => Object.keys(point.attributes)) ?? []);
-    expect(keys.has("net.host.name")).toBe(true);
+    expect(keys.has("net.host.name")).toBe(false);
+    expect(keys.has("net.host.port")).toBe(false);
 
-    // Three Host headers, three series. This is the growth that killed the collector.
-    expect(duration?.dataPoints).toHaveLength(3);
-    const hosts = duration?.dataPoints.map((point) => point.attributes["net.host.name"]);
-    expect(new Set(hosts).size).toBe(3);
+    // Three Host headers, one series. This is the growth that killed the collector.
+    expect(duration?.dataPoints).toHaveLength(1);
   });
 });

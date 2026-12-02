@@ -21,8 +21,10 @@ import {
 // The third HttpInstrumentation pipeline file, covering the migration configuration an operator opts into
 // with OTEL_SEMCONV_STABILITY_OPT_IN=http/dup. Its own file for the same reason as the other two: the
 // instrumentation reads the env var in its constructor and patches node:http on require, and Vitest
-// isolates by file. What it guards is that honouring http/dup is worth something — the old metric has to
-// come back with labels a dashboard can filter on, without the unbounded ones coming back with it.
+// isolates by file. Since @opentelemetry/instrumentation-http 0.222 the old semconv emission path is
+// gone upstream, so http/dup is inert: no old metric comes back. What this guards is that honouring
+// http/dup stays worthless-but-safe — the stable metric keeps labels a dashboard can filter on, and the
+// unbounded ones stay gone even when an operator asks for the old names.
 const getWithHost = (http: typeof import("node:http"), port: number, host: string) =>
   new Promise<void>((resolve, reject) => {
     http
@@ -89,24 +91,23 @@ describe("HttpInstrumentation under an operator's http/dup opt-in", () => {
     });
   });
 
-  test("emits both the old and the stable metric name", () => {
+  test("emits only the stable metric name even under http/dup", () => {
     const names = snapshot.scopeMetrics.flatMap((scope) => scope.metrics).map((metric) => metric.descriptor.name);
-    expect(names).toContain("http.server.duration");
     expect(names).toContain("http.server.request.duration");
+    expect(names).not.toContain("http.server.duration");
   });
 
-  test("keeps the old metric usable: method and status survive the allowlist", () => {
-    const duration = findMetric(snapshot, "http.server.duration");
-    expect(duration?.descriptor.unit).toBe("ms");
+  test("keeps the stable metric usable: method and status survive the allowlist", () => {
+    const duration = findMetric(snapshot, "http.server.request.duration");
 
     const keys = new Set(duration?.dataPoints.flatMap((point) => Object.keys(point.attributes)) ?? []);
-    // An empty attribute set here would mean the old metric is emitted but no dashboard can read it.
-    expect(keys.has("http.method")).toBe(true);
-    expect(keys.has("http.status_code")).toBe(true);
+    // An empty attribute set here would mean the metric is emitted but no dashboard can read it.
+    expect(keys.has("http.request.method")).toBe(true);
+    expect(keys.has("http.response.status_code")).toBe(true);
   });
 
-  test("does not let the old names smuggle the Host header back in", () => {
-    const duration = findMetric(snapshot, "http.server.duration");
+  test("does not let http/dup smuggle the Host header back in", () => {
+    const duration = findMetric(snapshot, "http.server.request.duration");
     const keys = new Set(duration?.dataPoints.flatMap((point) => Object.keys(point.attributes)) ?? []);
     expect(keys.has("net.host.name")).toBe(false);
     expect(keys.has("net.host.port")).toBe(false);

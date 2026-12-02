@@ -295,6 +295,10 @@ func startProxyServer(cmd *cobra.Command, args []string) {
 		// -- Proxy Response --
 
 		proxy.CopyHeaders(w.Header(), resp.Header)
+		// X-Content-Type-Options: nosniff keeps a browser that somehow receives
+		// a proxied body from executing it as a sniffed script type should the
+		// upstream mislabel content. (go/reflected-xss)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(resp.StatusCode)
 
 		// For streaming endpoints, stream directly instead of buffering

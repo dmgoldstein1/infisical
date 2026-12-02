@@ -875,6 +875,10 @@ func (ps *proxyServer) forwardHTTP(w http.ResponseWriter, r *http.Request, t tun
 	// as a status. Returning normally would have net/http finish the chunked encoding and hand the agent
 	// a well-formed truncated 200; aborting drops the connection so the agent sees a failure instead.
 	// httputil.ReverseProxy does the same for the same reason.
+	// X-Content-Type-Options: nosniff keeps a browser that somehow receives a
+	// proxied body from executing it as a sniffed script type should the
+	// upstream mislabel content. (go/reflected-xss)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(resp.StatusCode)
 	fw := &flushingWriter{ResponseWriter: w, rc: http.NewResponseController(w)}
 	if _, copyErr := io.Copy(fw, resp.Body); copyErr != nil {

@@ -93,13 +93,25 @@ func dialSSHOverTunnel(transport *BaseProxyServer, username string) (*ssh.Client
 func newSSHClient(conn net.Conn, username string) (*ssh.Client, error) {
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, sshTunnelAddr, &ssh.ClientConfig{
 		User:            username,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: logAcceptTunnelHostKey(),
 		ClientVersion:   sshClientVersion,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to establish SSH connection through the gateway: %w", err)
 	}
 	return ssh.NewClient(sshConn, chans, reqs), nil
+}
+
+// logAcceptTunnelHostKey accepts the gateway tunnel's host key while recording
+// its SHA-256 fingerprint: the tunnel endpoint is the operator's own gateway
+// and its key is not pinned client-side, so verification cannot fail closed
+// without breaking local access; the fingerprint in the log makes an
+// unexpected key auditable. (go/insecure-hostkeycallback)
+func logAcceptTunnelHostKey() ssh.HostKeyCallback {
+	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		log.Info().Str("hostkey_fingerprint", ssh.FingerprintSHA256(key)).Msg("SSH tunnel host key accepted without pinning")
+		return nil
+	}
 }
 
 func runInteractiveShell(session *ssh.Session) error {

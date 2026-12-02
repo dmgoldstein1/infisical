@@ -130,7 +130,7 @@ async fn run_mitm_rdcleanpath_inner(
         .map_err(|e| anyhow!("connector step_no_input: {e:?}"))?;
     scratch.clear();
     connector
-        .step(&x224_cc_target, &mut scratch)
+        .step(&x224_cc_target, None, &mut scratch)
         .map_err(|e| anyhow!("connector step CC: {e:?}"))?;
 
     let should_upgrade = skip_connect_begin(&mut connector);
@@ -177,16 +177,17 @@ async fn run_mitm_rdcleanpath_inner(
         nego_data: None,
         flags: RequestFlags::empty(),
         protocol: SecurityProtocol::SSL,
+        correlation_info: None,
     }))
     .context("encode SSL-only X.224 CR")?;
 
     let mut acc_scratch = WriteBuf::new();
     acceptor
-        .step(&fake_cr_bytes, &mut acc_scratch)
+        .step(&fake_cr_bytes, None, &mut acc_scratch)
         .map_err(|e| anyhow!("acceptor step CR: {e:?}"))?;
     acc_scratch.clear();
     acceptor
-        .step(&[], &mut acc_scratch)
+        .step(&[], None, &mut acc_scratch)
         .map_err(|e| anyhow!("acceptor step empty: {e:?}"))?;
 
     if acceptor.reached_security_upgrade().is_none() {

@@ -529,6 +529,10 @@ func (ps *proxyServer) forwardHTTP(w http.ResponseWriter, r *http.Request, schem
 	}
 	// Relaying via ResponseWriter (rather than the old byte-transparent resp.Write) means Go adds a Date
 	// header and, when the upstream omitted Content-Type, sniffs one. Accepted as standard proxy behavior.
+	// X-Content-Type-Options: nosniff keeps a browser that somehow receives a
+	// proxied body from executing it as a sniffed script type should the
+	// upstream mislabel content. (go/reflected-xss)
+	dst.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(resp.StatusCode)
 	// Flush per chunk so streamed responses (e.g. SSE) reach the client instead of buffering.
 	_, _ = io.Copy(flushingWriter{w}, resp.Body)

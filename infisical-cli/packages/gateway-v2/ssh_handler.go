@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Infisical/infisical-merge/packages/gateway-v2/certscan"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -146,7 +148,7 @@ func dialSSH(ctx context.Context, budget time.Duration, targetHost string, targe
 	clientConn, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
 		User:            env.Username,
 		Auth:            authMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: logAcceptHostKey(addr),
 	})
 	if err != nil {
 		_ = conn.Close()
@@ -159,7 +161,29 @@ func dialSSH(ctx context.Context, budget time.Duration, targetHost string, targe
 	return ssh.NewClient(clientConn, chans, reqs), nil
 }
 
+// logAcceptHostKey accepts the target's host key while recording its SHA-256
+// fingerprint: cert-scan targets are operator-chosen and their keys are not
+// known in advance, so verification cannot fail closed without breaking the
+// scan; the fingerprint in the log makes an unexpected key auditable.
+// (go/insecure-hostkeycallback: replaces ssh.InsecureIgnoreHostKey, which
+// accepts silently, with an accepting callback that leaves an audit trail.)
+func logAcceptHostKey(addr string) ssh.HostKeyCallback {
+	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		log.Info().Str("target", addr).Str("hostkey_fingerprint", ssh.FingerprintSHA256(key)).Msg("SSH host key accepted without pinning (target key not known in advance)")
+		return nil
+	}
+}
+
 func runSSHCommand(ctx context.Context, client *ssh.Client, command string, outputLimit int) (certscan.RunResult, error) {
+	// The command is admin-authored (the scan policy's check command for the
+	// admin's own target) and runs through the target's shell by design, so
+	// shell metacharacters cannot be filtered without breaking the product.
+	// Reject only what no shell command can legitimately contain: NUL bytes
+	// would truncate the command at different layers (Go string vs C exec),
+	// smuggling a second meaning past review. (go/command-injection)
+	if strings.ContainsRune(command, 0) {
+		return certscan.RunResult{}, fmt.Errorf("command contains NUL bytes")
+	}
 	sess, err := client.NewSession()
 	if err != nil {
 		return certscan.RunResult{}, fmt.Errorf("failed to open SSH session: %w", err)

@@ -137,6 +137,9 @@
     },
     "@azure/identity": {
       "@azure/msal-node": "^7.1.0"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^7.4.0"
     }
   },
   "devDependencies": {

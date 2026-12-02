@@ -736,6 +736,7 @@ where
         nego_data,
         flags: RequestFlags::empty(),
         protocol: requested,
+        correlation_info: None,
     };
 
     let mut buf = WriteBuf::new();
